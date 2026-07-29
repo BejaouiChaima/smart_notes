@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Smart Notes — Notes</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="container">
+    <header class="top">
+      <h1 class="brand">My Notes</h1>
+      <a href="index.html" id="logout" class="btn outline small">Log out</a>
+    </header>
+
+    <section class="card">
+      <h2>Create Note / Task</h2>
+      <form id="createForm">
+        <label>Title
+          <input name="title" required>
+        </label>
+        <label>Content
+          <textarea name="content" rows="4" required></textarea>
+        </label>
+        <label>Type
+          <select name="type">
+            <option value="note">Note</option>
+            <option value="task">Task</option>
+          </select>
+        </label>
+        <label>Due date (optional)
+          <input type="datetime-local" name="due_date">
+        </label>
+        <button class="btn">Create</button>
+        <div id="createMsg" class="msg"></div>
+      </form>
+    </section>
+
+    <section class="card" id="notesCard">
+      <h2>Your Notes & Tasks</h2>
+      <div id="notesList">Loading…</div>
+    </section>
+
+    <footer class="small">Notes are stored locally on your PHP backend.</footer>
+  </main>
+
+  <script>
+  async function api(path, options = {}) {
+    options.credentials = 'include';
+    const res = await fetch('../api/' + path, options);
+    return res.json();
+  }
+
+  // Redirect to login if not authenticated
+  async function requireAuth() {
+    const json = await api('list_notes.php');
+    if (!json.success) {
+      alert('Please log in.');
+      window.location.href = 'index.html';
+      return null;
+    }
+    return json.notes;
+  }
+
+  // Load notes
+  async function loadNotes() {
+    const container = document.getElementById('notesList');
+    container.textContent = 'Loading...';
+    const json = await api('list_notes.php');
+    if (!json.success) {
+      alert(json.message || 'Not authenticated');
+      window.location.href = 'index.html';
+      return;
+    }
+    const notes = json.notes;
+    if (notes.length === 0) {
+      container.innerHTML = '<p class="muted">You have no notes yet.</p>';
+      return;
+    }
+
+    container.innerHTML = '';
+    notes.forEach(n => {
+      const card = document.createElement('div');
+      card.className = 'note';
+      const title = document.createElement('h3');
+      title.textContent = n.title + (n.type === 'task' ? ' • task' : '');
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = `Created: ${n.created_at}` + (n.due_date ? ` • Due: ${n.due_date}` : '');
+      const content = document.createElement('p');
+      content.textContent = n.content;
+      card.appendChild(title);
+      card.appendChild(meta);
+      card.appendChild(content);
+
+      if (n.type === 'task') {
+        const status = document.createElement('div');
+        status.className = 'task-controls';
+        if (n.is_done == 1 || n.is_done === '1') {
+          const done = document.createElement('span');
+          done.className = 'done';
+          done.textContent = 'Done';
+          status.appendChild(done);
+        } else {
+          const btn = document.createElement('button');
+          btn.className = 'btn small';
+          btn.textContent = 'Mark done';
+          btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            const r = await api('update_task.php', { method: 'POST', body: new URLSearchParams({ id: n.id }) });
+            if (r.success) loadNotes(); else alert(r.message || 'Update failed');
+          });
+          status.appendChild(btn);
+        }
+        card.appendChild(status);
+      }
+
+      container.appendChild(card);
+    });
+  }
+
+  // Create note
+  document.getElementById('createForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const data = new FormData(this);
+    const dd = data.get('due_date');
+    if (dd) {
+      // Convert to 'YYYY-MM-DD HH:MM:SS'
+      const v = dd.replace('T', '');
+      data.set('due_date', dd.replace('T', ' '));
+    }
+    const msg = document.getElementById('createMsg');
+    msg.textContent = 'Saving...';
+    const res = await api('create_note.php', { method: 'POST', body: data });
+    if (res.success) {
+      msg.textContent = 'Saved.';
+      this.reset();
+      loadNotes();
+      setTimeout(() => msg.textContent = '', 1500);
+    } else {
+      msg.textContent = res.message || 'Error saving';
+    }
+  });
+
+  // Simple logout (clears session cookie by navigating to index)
+  document.getElementById('logout').addEventListener('click', function(e) {
+    // You can implement a logout.php that calls session_destroy(); for now just go to login page.
+  });
+
+  // Init
+  loadNotes();
+  </script>
+</body>
+</html>

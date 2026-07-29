@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Notes - Login</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="auth-page">
+  <!-- Header -->
+  <header class="header">
+    <div class="header-container">
+      <a href="home.html" class="logo">
+        <span class="logo-icon">📝</span>
+        <span class="logo-text">Smart Notes</span>
+      </a>
+      <nav class="header-nav">
+        <a href="login.html" class="nav-link active">Login</a>
+        <a href="register.html" class="nav-link signup-btn">Sign Up</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="auth-container">
+    <div class="auth-card">
+      <h1>Welcome Back</h1>
+      <p class="subtitle">Log in to your Smart Notes account</p>
+
+      <form id="loginForm" class="auth-form">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input 
+            type="email" 
+            id="email" 
+            name="email" 
+            placeholder="Enter your email" 
+            required
+          >
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input 
+            type="password" 
+            id="password" 
+            name="password" 
+            placeholder="Enter your password" 
+            required
+          >
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">Login</button>
+        <div id="loginMsg" class="msg"></div>
+      </form>
+
+      <div class="auth-footer">
+        <p>Don't have an account? 
+          <a href="register.html" class="link">Sign up here</a>
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const loginForm = document.getElementById('loginForm');
+    const loginMsg = document.getElementById('loginMsg');
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(loginForm);
+      
+      try {
+        const response = await fetch('../api/login.php', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await response.json();
+        
+        if (data.success) {
+          loginMsg.textContent = 'Login successful! Redirecting...';
+          loginMsg.style.color = '#059669';
+          loginMsg.style.background = 'rgba(34, 197, 94, 0.1)';
+          loginMsg.style.border = '1px solid rgba(34, 197, 94, 0.3)';
+          loginMsg.style.padding = '12px';
+          loginMsg.style.borderRadius = '6px';
+          setTimeout(() => window.location.href = 'my_notes.html', 1500);
+        } else {
+          loginMsg.textContent = data.message || 'Login failed';
+          loginMsg.style.color = '#dc2626';
+          loginMsg.style.background = 'rgba(239, 68, 68, 0.1)';
+          loginMsg.style.border = '1px solid rgba(239, 68, 68, 0.3)';
+          loginMsg.style.padding = '12px';
+          loginMsg.style.borderRadius = '6px';
+        }
+      } catch (error) {
+        loginMsg.textContent = 'Error: ' + error.message;
+        loginMsg.style.color = '#dc2626';
+        loginMsg.style.background = 'rgba(239, 68, 68, 0.1)';
+        loginMsg.style.padding = '12px';
+        loginMsg.style.borderRadius = '6px';
+      }
+    });
+  </script>
+</body>
+</html>

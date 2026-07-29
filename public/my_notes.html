@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Notes - My Notes</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="dashboard-page">
+  <!-- Header -->
+  <header class="header">
+    <div class="header-container">
+      <a href="home.html" class="logo">
+        <span class="logo-icon">📝</span>
+        <span class="logo-text">Smart Notes</span>
+      </a>
+      <nav class="header-nav">
+        <a href="my_notes.html" class="nav-link active">My Notes</a>
+        <a href="create_note.html" class="nav-link">New Note</a>
+        <div class="notification-bell-container">
+          <button class="notification-bell" onclick="toggleNotificationDropdown()" title="Notifications">
+            🔔
+            <span class="notification-badge" id="notificationBadge" style="display: none;"></span>
+          </button>
+          <div class="notification-dropdown" id="notificationDropdown">
+            <div class="notification-dropdown-header">Notifications</div>
+            <div class="notification-list" id="notificationList">
+              <div class="notification-loading">Loading...</div>
+            </div>
+            <a href="notifications.html" class="notification-show-more">Show more</a>
+          </div>
+        </div>
+        <button onclick="logout()" class="nav-link logout-btn">Logout</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <div class="dashboard-wrapper">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h3>Menu</h3>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="my_notes.html" class="sidebar-link active">
+          <span class="sidebar-icon">📋</span>
+          <span>All Notes</span>
+        </a>
+        <a href="create_note.html" class="sidebar-link">
+          <span class="sidebar-icon">➕</span>
+          <span>New Note</span>
+        </a>
+      </nav>
+      <div class="sidebar-footer">
+        <button onclick="logout()" class="btn btn-secondary btn-full">Logout</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="dashboard-content">
+      <div class="content-header">
+        <h1>My Notes</h1>
+        <a href="create_note.html" class="btn btn-primary">+ Create New Note</a>
+      </div>
+
+      <div id="notesContainer" class="notes-container">
+        <div class="loading">Loading your notes...</div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Check if user is logged in
+    function checkAuth() {
+      // Fetch notes to verify auth
+      fetchNotes();
+    }
+
+    async function fetchNotes() {
+      try {
+        console.log('Fetching notes...');
+        const response = await fetch('../api/list_notes.php');
+        console.log('Response status:', response.status);
+        
+        const data = await response.json();
+        console.log('API response:', data);
+        
+        if (data.success) {
+          console.log('Notes loaded:', data.notes.length);
+          displayNotes(data.notes);
+        } else {
+          console.error('API error:', data.message);
+          // Not authenticated, redirect to login
+          window.location.href = 'login.html';
+        }
+      } catch (error) {
+        console.error('Error fetching notes:', error);
+        document.getElementById('notesContainer').innerHTML = '<div class="empty-state"><p>Error loading notes: ' + error.message + '</p><p>Check browser console (F12) for details.</p></div>';
+      }
+    }
+
+    function displayNotes(notes) {
+      const container = document.getElementById('notesContainer');
+      
+      if (notes.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">📝</div>
+            <h2>No notes yet</h2>
+            <p>Create your first note to get started</p>
+            <a href="create_note.html" class="btn btn-primary">Create Note</a>
+          </div>
+        `;
+        return;
+      }
+
+      // Display notes (reminders removed - users see them in notification bell)
+      container.innerHTML = notes.map(note => `
+        <div class="note-card status-${note.status}">
+          <div class="note-header">
+            <div>
+              <h3>${escapeHtml(note.title || 'Untitled')}</h3>
+              <span class="note-type">${note.type === 'task' ? '📋 Task' : '📝 Note'}</span>
+            </div>
+            <div class="note-actions">
+              ${note.type === 'task' && !note.is_done ? `<button onclick="markDone(${note.id})" class="btn-icon" title="Mark as done">✓</button>` : ''}
+              <button onclick="editNote(${note.id})" class="btn-icon" title="Edit">✏️</button>
+              <button onclick="deleteNote(${note.id})" class="btn-icon" title="Delete">🗑️</button>
+            </div>
+          </div>
+          <p class="note-content">${escapeHtml(note.content || '')}</p>
+          <div class="note-footer">
+            <span class="note-date">${new Date(note.created_at).toLocaleDateString()}</span>
+            ${note.is_done ? '<span class="badge completed">✓ Done</span>' : ''}
+            <span class="status-badge status-${note.status}">
+              ${
+                note.status === 'done' ? 'Terminée' :
+                note.status === 'overdue' ? 'En retard' :
+                note.status === 'today' ? "Aujourd'hui" :
+                'À venir'
+              }
+            </span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+
+    async function markDone(id) {
+      try {
+        const formData = new FormData();
+        formData.append('id', id);
+        
+        const response = await fetch('../api/update_task.php', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await response.json();
+        
+        if (data.success) {
+          fetchNotes();
+        } else {
+          alert('Failed to mark task as done: ' + (data.message || 'Unknown error'));
+        }
+      } catch (error) {
+        alert('Error marking task as done: ' + error.message);
+        console.error('Error:', error);
+      }
+    }
+
+    function editNote(id) {
+      window.location.href = `create_note.html?id=${id}`;
+    }
+
+    async function deleteNote(id) {
+      if (confirm('Are you sure you want to delete this note?')) {
+        try {
+          const formData = new FormData();
+          formData.append('id', id);
+          
+          const response = await fetch('../api/delete_note.php', {
+            method: 'POST',
+            body: formData
+          });
+          const data = await response.json();
+          
+          if (data.success) {
+            fetchNotes();
+          } else {
+            alert('Failed to delete note: ' + (data.message || 'Unknown error'));
+          }
+        } catch (error) {
+          alert('Error deleting note: ' + error.message);
+          console.error('Error deleting note:', error);
+        }
+      }
+    }
+
+    function logout() {
+      if (confirm('Are you sure you want to logout?')) {
+        fetch('../api/logout.php').then(() => {
+          window.location.href = 'home.html';
+        }).catch(() => {
+          window.location.href = 'home.html';
+        });
+      }
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Notification functions
+    async function loadNotifications() {
+      try {
+        const response = await fetch('../api/get_notifications.php');
+        const data = await response.json();
+        
+        if (data.success) {
+          displayNotifications(data.notifications, data.unread_count);
+        }
+      } catch (error) {
+        console.error('Error loading notifications:', error);
+        document.getElementById('notificationList').innerHTML = '<div class="notification-error">Error loading notifications</div>';
+      }
+    }
+
+    function displayNotifications(notifications, unreadCount) {
+      const badge = document.getElementById('notificationBadge');
+      const list = document.getElementById('notificationList');
+      
+      if (unreadCount > 0) {
+        badge.textContent = unreadCount;
+        badge.style.display = 'flex';
+      } else {
+        badge.style.display = 'none';
+      }
+
+      if (notifications.length === 0) {
+        list.innerHTML = '<div class="notification-empty">No notifications</div>';
+        return;
+      }
+
+      list.innerHTML = notifications.map(notif => `
+        <div class="notification-item ${notif.is_read ? 'read' : 'unread'}">
+          <div class="notification-item-header">
+            <span class="notification-title">${escapeHtml(notif.title)}</span>
+            <button class="notification-mark-read" onclick="markNotificationRead(${notif.id})" title="Mark as read">✓</button>
+          </div>
+          <div class="notification-message">${escapeHtml(notif.message)}</div>
+          <div class="notification-time">${new Date(notif.created_at).toLocaleString()}</div>
+        </div>
+      `).join('');
+    }
+
+    function toggleNotificationDropdown() {
+      const dropdown = document.getElementById('notificationDropdown');
+      dropdown.classList.toggle('open');
+      if (dropdown.classList.contains('open')) {
+        loadNotifications();
+      }
+    }
+
+    async function markNotificationRead(notificationId) {
+      try {
+        const response = await fetch('../api/mark_notification_read.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ notification_id: notificationId })
+        });
+        const data = await response.json();
+        if (data.success) {
+          loadNotifications();
+        }
+      } catch (error) {
+        console.error('Error marking notification as read:', error);
+      }
+    }
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', function(event) {
+      const dropdown = document.getElementById('notificationDropdown');
+      const bell = document.querySelector('.notification-bell');
+      if (!dropdown.contains(event.target) && !bell.contains(event.target)) {
+        dropdown.classList.remove('open');
+      }
+    });
+
+    // Load notes when page loads
+    checkAuth();
+  </script>
+</body>
+</html>
